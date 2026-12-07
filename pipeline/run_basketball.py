@@ -8,6 +8,7 @@ data file. Logs only counts and timings -- never player or team data (public Act
 """
 import argparse
 import json
+import re
 import os
 import subprocess
 import sys
@@ -35,11 +36,6 @@ SHORT_OUT = {"O"}                           # Yahoo "Out": treat as out today on
 
 def log(msg: str) -> None:
     print(f"[{time.strftime('%H:%M:%S')}] {msg}", flush=True)
-
-
-def week_bounds(today: date) -> tuple[date, date]:
-    monday = today - timedelta(days=today.weekday())
-    return max(monday, SEASON_START), monday + timedelta(days=6)
 
 
 def write_psv(path: Path, rows: list[dict], cols: list[str]) -> None:
@@ -72,8 +68,6 @@ def main() -> None:
         y = Y.Yahoo.from_env()
 
     today = date.fromisoformat(a.today) if a.today else datetime.now(ZoneInfo("America/New_York")).date()
-    wk_start, wk_end = week_bounds(today)
-    played = [wk_start + timedelta(days=i) for i in range((today - wk_start).days)]
 
     try:
         rosters = Y.rosters(y)
@@ -82,10 +76,21 @@ def main() -> None:
         log(f"free agents: {len(fas)}")
         week_no, opp, standings, pairs_now = Y.league_home(y)
         teams = list(range(1, Y.N_TEAMS + 1))
+        store = C.load("basketball")
+
+        # Week dates as Yahoo states them (a week can be an extended two-week matchup); fetched once each.
+        ends = store.setdefault("week_ends", {})
+        for w in range(1, week_no + 1):
+            if str(w) not in ends:
+                e = Y.week_end(y, w, SEASON_YEAR)
+                if e:
+                    ends[str(w)] = e.isoformat()
+        weeks = R.schedule(ends, week_no)
+        wk_start, wk_end = weeks[week_no]
+        played = [wk_start + timedelta(days=i) for i in range((today - wk_start).days)]
 
         # Daily active-lineup totals for every team: cached finished days, refetching yesterday
         # (stat corrections) and filling gaps a few days per run; today is always live.
-        store = C.load("basketball")
         # A day only counts as final once it was saved after it ended; one saved while its games were
         # going (e.g. the last run before an outage) is fetched again. Days cached before this rule
         # existed count as final.
@@ -118,7 +123,8 @@ def main() -> None:
         bank_me, bank_opp = Y.fmt_banked(week_tot[Y.ME]), Y.fmt_banked(week_tot[opp])
         started_me, started_opp = started_by[Y.ME], started_by[opp]
         log(f"week {week_no}: {len(played)} finished day(s) + today ({len(started_me | started_opp)} players' games already started)")
-        adds_used = Y.adds_this_week(y, wk_start, SEASON_YEAR)
+        adds = Y.adds_status(y)              # Yahoo's own count; the transactions log is the fallback
+        adds_used, adds_max = adds if adds else (Y.adds_this_week(y, wk_start, SEASON_YEAR), ADDS_PER_WEEK)
     except Y.SessionExpired:
         status["yahoo"] = "expired"
         log("Yahoo session expired -- re-run yahoo_session.py")
@@ -143,7 +149,7 @@ def main() -> None:
     out_days = [f"{r['name']}={today.isoformat()}" for r in mine + theirs
                 if (r["status"] in SHORT_OUT and r["slot"] not in ("IL", "IL+"))
                 or (r["name"] in started and r["status"] not in LONG_OUT and r["slot"] not in ("IL", "IL+"))]
-    adds_left = max(ADDS_PER_WEEK - adds_used, 0)
+    adds_left = max(adds_max - adds_used, 0)
 
     alerts = []
     il_used = sum(r["slot"] in ("IL", "IL+") for r in mine)
@@ -171,9 +177,10 @@ def main() -> None:
     t1 = time.time()
     r = subprocess.run(cmd, cwd=BB, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
     if r.returncode != 0:
-        # The traceback can name players; keep only the exception type in the public log.
+        # The traceback can name players; keep only the exception type and the failing lines in the public log.
         last = (r.stderr.strip().splitlines() or ["?"])[-1].split(":")[0]
-        log(f"model failed: {last}")
+        where = re.findall(r'File ".*?([\w]+\.py)", line (\d+)', r.stderr)
+        log(f"model failed: {last} at {' > '.join(f'{f}:{n}' for f, n in where[-3:]) or '?'}")
         sys.exit(1)
     log(f"model: {time.time() - t1:.0f}s")
 
@@ -194,8 +201,8 @@ def main() -> None:
 
     d = json.loads(json_path.read_text())
     d["this_week_vs"] = R.this_week(week_tot, Y.ME, opp, names)
-    d["season"] = R.season(live_days, store["pairs"], today, names)
-    d["history"] = R.history(store["days"], store["pairs"], today, names, Y.ME)
+    d["season"] = R.season(live_days, store["pairs"], today, names, weeks)
+    d["history"] = R.history(store["days"], store["pairs"], today, names, Y.ME, weeks)
     d["rankings"] = json.loads(rank_path.read_text()) if rank_path.exists() and r.returncode == 0 else []
     d["my_team_id"] = Y.ME
     lu = d.get("lineup_today")
@@ -203,7 +210,8 @@ def main() -> None:
         for k in ("starters", "bench", "locked", "out"):
             for r in lu.get(k, []):
                 r["game"] = my_games.get(r["name"], "")
-    d["week"] = {"number": week_no, "start": wk_start.isoformat(), "end": wk_end.isoformat(), "sim_from": today.isoformat()}
+    d["week"] = {"number": week_no, "start": wk_start.isoformat(), "end": wk_end.isoformat(), "sim_from": today.isoformat(),
+                 "days": (wk_end - wk_start).days + 1}
     d["adds_used"] = adds_used
     d["alerts"] = alerts
     d["status"] = {**status, "scraped_at": datetime.now(ZoneInfo("America/New_York")).isoformat(timespec="minutes"),

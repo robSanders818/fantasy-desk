@@ -68,7 +68,7 @@ export interface CategoryLeague {
   generated_at: string;
   team: string;
   opponent: string;
-  week: { number?: number; start: string; end: string; sim_from?: string };
+  week: { number?: number; start: string; end: string; sim_from?: string; days?: number };
   adds_used?: number;
   alerts?: { kind: "il" | "activate" | "info"; text: string }[];
   status?: { yahoo: string; scraped_at: string; days_banked: number; stale?: boolean; error?: string; login_expires?: string | null };

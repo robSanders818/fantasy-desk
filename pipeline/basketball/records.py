@@ -10,8 +10,16 @@ SEASON_START = date(2026, 10, 20)
 WEEK2_START = date(2026, 10, 26)       # week 1 is the short opening week (Tue-Sun)
 
 
-def week_of(d: date) -> int:
-    return 1 if d < WEEK2_START else 2 + (d - WEEK2_START).days // 7
+def schedule(ends: dict, upto: int) -> dict[int, tuple[date, date]]:
+    """{week: (first day, last day)} for weeks 1..upto. `ends` maps week -> last day (ISO) as Yahoo
+    states it; a week missing there falls back to Mon-Sun (week 1: opening day to the first Sunday)."""
+    out, start = {}, SEASON_START
+    for w in range(1, upto + 1):
+        e = ends.get(str(w))
+        end = date.fromisoformat(e) if e else (WEEK2_START - timedelta(days=1) if w == 1 else start + timedelta(days=6))
+        out[w] = (start, end)
+        start = end + timedelta(days=1)
+    return out
 
 
 def add(a: list[float], b: list[float]) -> list[float]:
@@ -68,10 +76,9 @@ def this_week(week_tot: dict[int, list[float]], me: int, opp: int, names: dict[i
     return {"rows": rows, "total": total, "me": shown(week_tot[me])}
 
 
-def week_range(w: int, today: date) -> tuple[date, date]:
-    start = SEASON_START if w == 1 else WEEK2_START + timedelta(days=7 * (w - 2))
-    end = min(WEEK2_START - timedelta(days=1) if w == 1 else start + timedelta(days=6), today)
-    return start, end
+def week_range(w: int, today: date, weeks: dict) -> tuple[date, date]:
+    start, end = weeks[w]
+    return start, min(end, today)
 
 
 def result(r: list[int]) -> int:
@@ -79,13 +86,15 @@ def result(r: list[int]) -> int:
     return 0 if r[0] > r[1] else 1 if r[1] > r[0] else 2
 
 
-def history(days: dict, pairs: dict, today: date, names: dict[int, str], me: int) -> list[dict]:
+def history(days: dict, pairs: dict, today: date, names: dict[int, str], me: int, weeks: dict) -> list[dict]:
     """Each finished week, newest first: final categories for you, your opponent and every team
     (same shape as this_week, so the page reuses its views)."""
     teams = sorted(names)
     out = []
-    for w in range(1, week_of(today)):
-        start, end = week_range(w, today)
+    for w in sorted(weeks):
+        if weeks[w][1] >= today:
+            continue
+        start, end = week_range(w, today, weeks)
         opp = next((b if a == me else a for a, b in pairs.get(str(w), []) if me in (a, b)), None)
         if opp is None:
             continue
@@ -97,15 +106,17 @@ def history(days: dict, pairs: dict, today: date, names: dict[int, str], me: int
     return out[::-1]
 
 
-def season(days: dict, pairs: dict, today: date, names: dict[int, str]) -> dict:
+def season(days: dict, pairs: dict, today: date, names: dict[int, str], weeks: dict) -> dict:
     """Season so far (through today, live): category record vs actual opponents, all-play
     record, matchup W-L-T, and category totals."""
     teams = sorted(names)
     acc = {t: {"cat": [0, 0, 0], "allplay": [0, 0, 0], "matchups": [0, 0, 0], "vs_all": [0, 0, 0], "tot": [0.0] * 11}
            for t in teams}
-    weeks = []
-    for w in range(1, week_of(today) + 1):
-        start, end = week_range(w, today)
+    out_weeks = []
+    for w in sorted(weeks):
+        if weeks[w][0] > today:
+            continue
+        start, end = week_range(w, today, weeks)
         tot = period_totals(days, start, end, teams)
         finished = end < today
         for t in teams:
@@ -126,7 +137,7 @@ def season(days: dict, pairs: dict, today: date, names: dict[int, str]) -> dict:
                 res = result(ra)
                 acc[a]["matchups"][res] += 1
                 acc[b]["matchups"][[1, 0, 2][res]] += 1
-        weeks.append({"week": w, "start": start.isoformat(), "end": end.isoformat(), "finished": finished})
+        out_weeks.append({"week": w, "start": start.isoformat(), "end": end.isoformat(), "finished": finished})
     rows = []
     for t in teams:
         c = cats(acc[t]["tot"])
@@ -134,4 +145,4 @@ def season(days: dict, pairs: dict, today: date, names: dict[int, str]) -> dict:
                      "matchups": acc[t]["matchups"], "vs_all": acc[t]["vs_all"],
                      "totals": {k: round(v, 4) if "%" in k else round(v) for k, v in c.items()}})
     rows.sort(key=lambda r: -(r["allplay"][0] + r["allplay"][2] / 2) / max(sum(r["allplay"]), 1))
-    return {"weeks": weeks, "rows": rows}
+    return {"weeks": out_weeks, "rows": rows}

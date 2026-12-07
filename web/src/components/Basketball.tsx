@@ -124,6 +124,7 @@ function CurrentWeek({ d }: { d: CategoryLeague }) {
         <div className="text-xs text-muted">
           {d.week.number ? `Week ${d.week.number} · ` : ""}
           {shortDay(d.week.start)} – {shortDay(d.week.end)}
+          {(d.week.days ?? 7) > 7 && <span className="font-semibold text-warn"> · {Math.round((d.week.days ?? 14) / 7)}-week matchup</span>}
         </div>
         <div className="mt-0.5 text-lg font-semibold leading-tight">vs {d.opponent}</div>
         <div className="mt-4 flex items-center gap-5">

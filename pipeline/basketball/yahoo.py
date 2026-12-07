@@ -15,7 +15,7 @@ import os
 import re
 import time
 from dataclasses import dataclass, field
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 
 import requests
 from bs4 import BeautifulSoup
@@ -267,6 +267,27 @@ def banked(y: Yahoo, team: int, days: list[date], today: date) -> tuple[str | No
         return None, started
     t = [int(round(v)) for v in tot]
     return f"{t[0]}/{t[1]},{t[2]}/{t[3]}," + ",".join(str(v) for v in t[4:]), started
+
+
+WEEK_END = re.compile(r"Week (\d+) stats may change when stat corrections are applied on \w+, ([A-Z][a-z]{2}) (\d{1,2})")
+ADDS = re.compile(r"You have used (\d+) of your (\d+) player adds")
+
+
+def week_end(y: Yahoo, week: int, season_year: int) -> date | None:
+    """Last day of a matchup week, from the matchup page's "Week N stats may change when stat corrections
+    are applied on Monday, Dec 14" (the Monday after it ends). Yahoo sometimes merges two weeks into one
+    extended matchup (e.g. week 7 of 2026-27: Nov 30 - Dec 13), so weeks aren't always 7 days."""
+    m = WEEK_END.search(clean(y.get(f"/matchup?week={week}&mid1={ME}").get_text(" ")))
+    if not m or int(m.group(1)) != week:
+        return None
+    mon = datetime.strptime(m.group(2), "%b").month
+    return date(season_year + (1 if mon < 7 else 0), mon, int(m.group(3))) - timedelta(days=1)
+
+
+def adds_status(y: Yahoo) -> tuple[int, int] | None:
+    """(adds used, adds allowed) this week, as my team page states them."""
+    m = ADDS.search(clean(y.get(f"/{ME}").get_text(" ")))
+    return (int(m.group(1)), int(m.group(2))) if m else None
 
 
 def adds_this_week(y: Yahoo, week_start: date, season_year: int) -> int:
