@@ -102,6 +102,34 @@ for r in sp.itertuples():
     prior = (e.pg.loc[pid] - w * cur) / (1 - w)
     e.pg.loc[pid] = (role(prior, cur, gp) * (1 - w) + cur * w).to_numpy()
 
+TODAY = pd.Timestamp.now(tz="America/New_York").tz_localize(None).normalize()
+WEEKDAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
+
+
+def waiver_until(avail):
+    """Yahoo's availability cell -> the date the player clears waivers (None = free agent).
+    Seen as "FA", "W (Dec 11)" (stored as "WDec 11"), and near the date as "W (Fri)", "W (Today)", "W (Tomorrow)"."""
+    a = str(avail or "").strip()
+    if not a or a.upper() == "FA":
+        return None
+    s = a[1:].strip(" ()").lower() if a[:1].upper() == "W" else a.lower()
+    if s.startswith("tod"):
+        return TODAY.strftime("%Y-%m-%d")
+    if s.startswith("tom"):
+        return (TODAY + pd.Timedelta(days=1)).strftime("%Y-%m-%d")
+    if s[:3] in WEEKDAYS:
+        ahead = (WEEKDAYS.index(s[:3]) - TODAY.weekday()) % 7
+        return (TODAY + pd.Timedelta(days=ahead)).strftime("%Y-%m-%d")
+    try:
+        d = pd.Timestamp(f"{s} {TODAY.year}")
+        if d < TODAY - pd.Timedelta(days=60):   # "Jan 2" seen in late December
+            d = d + pd.DateOffset(years=1)
+        return d.strftime("%Y-%m-%d")
+    except (ValueError, pd.errors.ParserError):
+        print(f"unknown waiver format {a!r}; assuming tomorrow", file=sys.stderr)
+        return (TODAY + pd.Timedelta(days=1)).strftime("%Y-%m-%d")
+
+
 fa_ids = []
 df["fa_from"] = None
 for r in fa.itertuples():
@@ -127,7 +155,7 @@ for r in fa.itertuples():
     cur_share = gp / max(team_g.get(nba, 1), 1)
     sim.p_active[pid] = min(1.0, 0.7 * p_prior + 0.3 * cur_share)
     avail = r.avail
-    df.at[pid, "fa_from"] = None if avail == "FA" else pd.Timestamp(f"{avail[1:]} 2026").strftime("%Y-%m-%d")
+    df.at[pid, "fa_from"] = waiver_until(avail)
     fa_ids.append(pid)
 set_priority(e)
 e.il_credit = e.il_credit.reindex(df.index, fill_value=0.0)   # free agents new to the table
