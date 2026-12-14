@@ -14,6 +14,7 @@ const LEAGUES: { id: League; label: string; icon: string }[] = [
   { id: "football", label: "Football", icon: "🏈" },
 ];
 const TABS: { id: BballTab; label: string; icon: string }[] = [
+  { id: "live", label: "Live", icon: "M3 12h4l3-8 4 16 3-8h4" },
   { id: "matchup", label: "Matchup", icon: "M3 13h4v8H3zM10 8h4v13h-4zM17 3h4v18h-4z" },
   { id: "moves", label: "Moves", icon: "M12 5v14M5 12h14" },
   { id: "roster", label: "Roster", icon: "M16 11a4 4 0 1 0-8 0M4 21a8 8 0 0 1 16 0" },
@@ -58,7 +59,9 @@ export default function App() {
   const [error, setError] = useState("");
   const [league, setLeague] = useLocal<League>("fd:league", "basketball");
   const [tabRaw, setTab] = useLocal<BballTab>("fd:tab", "matchup");
-  const tab: BballTab = (["matchup", "moves", "roster", "league"] as string[]).includes(tabRaw) ? tabRaw : "moves";
+  const saved: BballTab = (["live", "matchup", "moves", "roster", "league"] as string[]).includes(tabRaw) ? tabRaw : "moves";
+  const tab: BballTab = saved === "live" && league !== "basketball" ? "matchup" : saved; // live scoring is basketball only
+  const tabs = TABS.filter((t) => t.id !== "live" || league === "basketball");
 
   const unlock = useCallback(async (p: string | null, remember = true, silent = false) => {
     if (!silent) setState("loading");
@@ -156,8 +159,8 @@ export default function App() {
 
       {((league === "basketball" && bb) || (league === "hockey" && hk)) && (
         <nav className="fixed inset-x-0 bottom-0 z-10 border-t border-line bg-bg/85 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl">
-          <div className="mx-auto grid max-w-xl grid-cols-4">
-            {TABS.map((t) => (
+          <div className={`mx-auto grid max-w-xl ${tabs.length === 5 ? "grid-cols-5" : "grid-cols-4"}`}>
+            {tabs.map((t) => (
               <button
                 key={t.id}
                 onClick={() => {

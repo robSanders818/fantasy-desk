@@ -63,6 +63,23 @@ export interface LineupPlayer extends Player {
   line: Record<string, number>;
 }
 
+/** A player in the Live tab. Counting stats are in live.ts's COUNT order. */
+export interface LivePlayer {
+  id: number;
+  name: string;
+  team: string;
+  status: string;
+  slot: string; // Yahoo lineup slot today
+  pg: number[]; // expected per game
+  fut: number; // expected starts on the days after today
+}
+export interface LiveInputs {
+  date: string;
+  before: { me: number[]; opp: number[] }; // week to date, not counting `date`
+  me: LivePlayer[];
+  opp: LivePlayer[];
+}
+
 export interface CategoryLeague {
   league: "basketball";
   generated_at: string;
@@ -98,6 +115,7 @@ export interface CategoryLeague {
     changes: string[];
   } | null;
   this_week_vs?: WeekVs;
+  live?: LiveInputs;
   /** Finished weeks, newest first. */
   history?: (WeekVs & { week: number; start: string; end: string; opp_id: number; opponent: string; record: number[]; result: "W" | "L" | "T" })[];
   season?: {

@@ -62,3 +62,12 @@ scripts/encrypt.py         bundles every sport's JSON into web/public/data/desk.
 - Basketball tracks `final` days in its cache. A day saved before it ended is fetched again.
 - Rankings > Season: "vs All" = matchup record against every team every finished week (basketball: by categories won; hockey: by points). Basketball's old category all-play is now "Cat all-play".
 - **Week dates come from Yahoo (2026-12-07).** Yahoo can merge weeks into an extended matchup (basketball week 7 = Nov 30 - Dec 13). `yahoo.week_end` reads "Week N stats may change when stat corrections are applied on Monday, Dec 14" from each week's matchup page (cached in the basketball cache `week_ends`), and `records.schedule` builds {week: (start, end)}. Adds used / allowed come from the team page ("You have used 1 of your 3 player adds"). Hockey still assumes Mon-Sun weeks.
+
+## Live tab (basketball)
+- `web/src/live.ts` scores today in the browser: ESPN scoreboard + box scores (CORS `*`) every 20 s while the tab is visible, added to
+  `d.live.before` (Yahoo totals before today), then a 4,000-run simulation of the time left. Seeded, so odds only move when stats do.
+- Inputs come from the pipeline as `d.live` (today's lineup slots, per-game rates, expected starts after today). Yahoo lineup changes
+  and adds only show after an update run.
+- Players match ESPN by team + normalized name (accents, punctuation and Jr/III dropped).
+- The Python model counts a game already under way only up to the scrape, so the Matchup tab's odds lag during games; use Live.
+- A claude.ai artifact can't do this: artifact pages can't call other hosts.

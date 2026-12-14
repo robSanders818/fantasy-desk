@@ -1,17 +1,19 @@
 import { useMemo, useState } from "react";
+import { Live } from "./Live";
 import type { CategoryLeague, FreeAgent, LineupPlayer, RankRow, SeasonRow, WeekVs } from "../types";
 import { Badge, Card, Delta, ProbBar, SectionTitle, Sheet, StatusBadge, WeekPicker, WinRing, pct, shortDay, signed, signedPts } from "./ui";
 
 const fmtCat = (c: string, v: number | undefined) =>
   v == null ? "–" : c.includes("%") ? v.toFixed(3).replace(/^0/, "") : Math.round(v).toString();
 
-export type BballTab = "matchup" | "moves" | "roster" | "league";
+export type BballTab = "live" | "matchup" | "moves" | "roster" | "league";
 
 /** Which week a view shows: the live current week, or a finished one from history. */
 type Period = { v: WeekVs | undefined; label: string; live: boolean };
 const liveWeek = (d: CategoryLeague): Period => ({ v: d.this_week_vs, label: "This week", live: true });
 
 export function Basketball({ d, tab }: { d: CategoryLeague; tab: BballTab }) {
+  if (tab === "live") return <Live d={d} />;
   if (tab === "moves")
     return (
       <>
@@ -179,7 +181,8 @@ function CurrentWeek({ d }: { d: CategoryLeague }) {
         })}
       </Card>
       <p className="px-1 pt-2 text-xs text-muted">
-        Projected = week-to-date stats plus a simulation of the remaining days with daily lineups.
+        Projected = week-to-date stats plus a simulation of the remaining days with daily lineups. Games already under way at the last
+        update count only what had happened by then; the Live tab adds the rest.
       </p>
       <VsEveryTeam d={d} period={liveWeek(d)} />
       <CategoryRanks d={d} period={liveWeek(d)} />
