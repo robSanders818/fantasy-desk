@@ -109,8 +109,10 @@ def main() -> None:
         store["final"] = sorted(final)
         today_tot, started_by = {}, {}
         my_games = {}
+        slots = {Y.ME: {}, opp: {}}                # today's lineup slots, for the Live tab
         for t in teams:
-            today_tot[t], started_by[t] = Y.day_totals(y, t, today, games=my_games if t == Y.ME else None)
+            today_tot[t], started_by[t] = Y.day_totals(y, t, today, games=my_games if t == Y.ME else None,
+                                                       slots=slots.get(t))
         store["pairs"][str(week_no)] = pairs_now
         for w in range(1, week_no):
             if str(w) not in store["pairs"]:
@@ -119,6 +121,7 @@ def main() -> None:
         log(f"day totals: fetched {len(set(gaps + yesterday_only))} past day(s) + today; {missing} day(s) still missing")
 
         week_tot = R.period_totals(store["days"], wk_start, today - timedelta(days=1), teams)
+        before = {t: week_tot[t] for t in (Y.ME, opp)}     # week to date, not counting today
         week_tot = {t: R.add(week_tot[t], today_tot[t]) for t in teams}
         bank_me, bank_opp = Y.fmt_banked(week_tot[Y.ME]), Y.fmt_banked(week_tot[opp])
         started_me, started_opp = started_by[Y.ME], started_by[opp]
@@ -212,6 +215,13 @@ def main() -> None:
                 r["game"] = my_games.get(r["name"], "")
     d["week"] = {"number": week_no, "start": wk_start.isoformat(), "end": wk_end.isoformat(), "sim_from": today.isoformat(),
                  "days": (wk_end - wk_start).days + 1}
+    # Everything the page needs to score today live from ESPN box scores (web/src/live.ts).
+    rates = d.pop("live_rates", {})
+    side = lambda t: [{"id": r["player_id"], "name": r["name"], "team": r["team_pos"].split(" - ")[0], "status": r["status"],
+                       "slot": slots[t].get(r["player_id"], r["slot"]), **rates[str(r["player_id"])]}
+                      for r in rosters if r["team_id"] == t and str(r["player_id"]) in rates]
+    d["live"] = {"date": today.isoformat(), "before": {"me": list(before[Y.ME]), "opp": list(before[opp])},
+                 "me": side(Y.ME), "opp": side(opp)}
     d["adds_used"] = adds_used
     d["alerts"] = alerts
     d["status"] = {**status, "scraped_at": datetime.now(ZoneInfo("America/New_York")).isoformat(timespec="minutes"),

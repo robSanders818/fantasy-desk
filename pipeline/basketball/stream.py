@@ -494,5 +494,13 @@ if args.json:
         "ros": {"before": round(base_ros * 100, 1), "after": round(ros(plan[-1]) * 100, 1)},
         "plan": plan_rows, "free_agents": fa_rows, "roster": roster_rows, "lineup_today": today_lineup(),
     }
+    # Live tab: per-game rates, and expected starts on the days after today, for both teams' players.
+    later = days.index(args.start) + 1 if args.start in days else 0
+    opp_ids = s[s.team_id == args.opp].player_id.tolist()
+    fut = {}
+    for ros_ in (mine_all, opp_ids):
+        fut |= week([[]] * later + [ros_] * (D - later))[1]
+    out["live_rates"] = {str(p): {"pg": [round(float(v), 2) for v in pg(p)], "fut": round(float(fut.get(p, 0)), 2)}
+                         for p in mine_all + opp_ids}
     Path(args.json).write_text(json.dumps(out, indent=1, ensure_ascii=False))
     print(f"\nwrote {args.json}")
