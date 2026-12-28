@@ -214,9 +214,9 @@ def league_home(y: Yahoo) -> tuple[int, int, list[dict], list[list[int]]]:
 STARTED = re.compile(r"(?:^|\s)(?:[WL], \d+-\d+|Q[1-4]\b|OT\b|\dOT\b|Half|End of|Final)")
 
 
-def day_totals(y: Yahoo, team: int, day: date, games: dict | None = None, slots: dict | None = None) -> tuple[list[float], set[str]]:
+def day_totals(y: Yahoo, team: int, day: date, games: dict | None = None, slots: dict | None = None) -> tuple[list[float], set[int]]:
     """Counting stats a team has banked on one date (live for today): players in active slots only
-    (bench/IL don't count). Returns ([FGM, FGA, FTM, FTA, 3PTM, PTS, REB, AST, ST, BLK, TO], names
+    (bench/IL don't count). Returns ([FGM, FGA, FTM, FTA, 3PTM, PTS, REB, AST, ST, BLK, TO], ids
     of the team's players whose game that day has started or finished)."""
     doc = y.get(f"/{team}?date={day.isoformat()}&stat1=S&stat2=D")
     tbl = doc.select_one("#statTable0")
@@ -230,9 +230,9 @@ def day_totals(y: Yahoo, team: int, day: date, games: dict | None = None, slots:
         cell = next((td for td in row.find_all("td") if td.select_one("a[href*='/nba/players/']")), None)
         game = re.sub(r".*?[A-Z]{2,4} - [A-Z,]+", "", clean(cell.get_text(" "))) if cell else ""
         if STARTED.search(game):
-            started.add(p[1])
+            started.add(p[0])
         if games is not None:
-            games[p[1]] = game.strip()                     # e.g. "7:30 pm vs BOS", "Q2 5:12, 40-38 @ LAL", "W, 112-104 vs SAC"
+            games[p[0]] = game.strip()                     # e.g. "7:30 pm vs BOS", "Q2 5:12, 40-38 @ LAL", "W, 112-104 vs SAC"
         c = [clean(x.get_text()) for x in row.find_all("td")]
         if slots is not None:
             slots[p[0]] = c[0]                             # that day's lineup slot
@@ -256,7 +256,7 @@ def fmt_banked(t: list[float]) -> str | None:
     return f"{t[0]}/{t[1]},{t[2]}/{t[3]}," + ",".join(str(v) for v in t[4:])
 
 
-def banked(y: Yahoo, team: int, days: list[date], today: date) -> tuple[str | None, set[str]]:
+def banked(y: Yahoo, team: int, days: list[date], today: date) -> tuple[str | None, set[int]]:
     """Week-to-date totals in stream.py's --banked format: finished days plus today's live stats.
     Also returns the players whose game today has already started (the model skips them today)."""
     tot, started = [0.0] * 11, set()

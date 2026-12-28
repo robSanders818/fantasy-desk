@@ -149,9 +149,9 @@ def main() -> None:
     theirs = [r for r in rosters if r["team_id"] == opp]
     # ...and anyone whose game today has already started is counted in the live totals, not simulated again.
     started = started_me | started_opp
-    out_days = [f"{r['name']}={today.isoformat()}" for r in mine + theirs
+    out_days = [f"{r['player_id']}={today.isoformat()}" for r in mine + theirs
                 if (r["status"] in SHORT_OUT and r["slot"] not in ("IL", "IL+"))
-                or (r["name"] in started and r["status"] not in LONG_OUT and r["slot"] not in ("IL", "IL+"))]
+                or (r["player_id"] in started and r["status"] not in LONG_OUT and r["slot"] not in ("IL", "IL+"))]
     adds_left = max(adds_max - adds_used, 0)
 
     alerts = []
@@ -176,7 +176,7 @@ def main() -> None:
     if out_days:
         cmd += ["--out-days", *out_days]
     if started_me:
-        cmd += ["--started", *sorted(started_me)]
+        cmd += ["--started", *map(str, sorted(started_me))]
     t1 = time.time()
     r = subprocess.run(cmd, cwd=BB, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
     if r.returncode != 0:
@@ -212,7 +212,7 @@ def main() -> None:
     if lu:
         for k in ("starters", "bench", "locked", "out"):
             for r in lu.get(k, []):
-                r["game"] = my_games.get(r["name"], "")
+                r["game"] = my_games.get(r["id"], "")
     d["week"] = {"number": week_no, "start": wk_start.isoformat(), "end": wk_end.isoformat(), "sim_from": today.isoformat(),
                  "days": (wk_end - wk_start).days + 1}
     # Everything the page needs to score today live from ESPN box scores (web/src/live.ts).

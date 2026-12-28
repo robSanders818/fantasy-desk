@@ -41,8 +41,8 @@ ap.add_argument("--protect", nargs="*", default=[], help="never drop these (name
 ap.add_argument("--plan", nargs="*", help='evaluate your own moves instead: "Add Name>Drop Name@MM-DD" ...')
 ap.add_argument("--banked", nargs=2, metavar=("ME", "OPP"),
                 help="week-to-date totals 'FGM/FGA,FTM/FTA,3PTM,PTS,REB,AST,ST,BLK,TO' for you and the opponent; simulate only --start..--end")
-ap.add_argument("--out-days", nargs="*", default=[], help='"Name=YYYY-MM-DD,..." out only on those days (overrides an O status)')
-ap.add_argument("--started", nargs="*", default=[], help="names whose game today already started (lineup locked)")
+ap.add_argument("--out-days", nargs="*", default=[], help='"<player id or name>=YYYY-MM-DD,..." out only on those days (overrides an O status)')
+ap.add_argument("--started", nargs="*", default=[], type=int, help="ids of players whose game today already started (lineup locked)")
 ap.add_argument("--il", nargs="*", default=[], help="move these to an IL slot (frees a roster spot each)")
 ap.add_argument("--roster-size", type=int, default=17, help="active (non-IL) roster spots")
 ap.add_argument("--objective", default="win", choices=["win", "cats"], help="maximise P(win week) or expected cats")
@@ -172,8 +172,8 @@ status = dict(zip(s.player_id, s.status)) | dict(zip(fa.player_id, fa.status))
 by_name_all = {df.at[p, "name"]: p for p in set(s.player_id) | set(fa.player_id)}
 out_days = {}
 for spec in args.out_days:
-    nm, ds = spec.split("=")
-    pid = by_name_all[nm.strip()]
+    who, ds = spec.split("=")            # player id, or his full name when run by hand
+    pid = int(who) if who.strip().isdigit() else by_name_all[who.strip()]
     out_days[pid] = [days.index(x) for x in ds.split(",") if x in days]
     status[pid] = ""                     # healthy apart from those days
 _act = {}
@@ -411,7 +411,7 @@ if args.json:
             return None
         team_rows = s[s.team_id == args.me]
         cur_slot = dict(zip(team_rows.player_id, team_rows.slot))
-        started = {by_name_all[n] for n in args.started if n in by_name_all}
+        started = set(args.started)
         game_today = lambda p: bool(plays.get(df.at[p, "nba_team"], np.zeros(D, bool))[0])
         slot_name = lambda i: "Util" if SLOTS[i] == "UTIL" else SLOTS[i]
         ros = [p for p in mine_all if game_today(p)]

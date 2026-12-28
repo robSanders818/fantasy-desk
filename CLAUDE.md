@@ -18,6 +18,8 @@ pipeline/
                                    records.py, rankings.py) + yahoo.py scraper; inputs.fdk = encrypted inputs
   hockey/                          models (model.py, league.py, scoring.py) + yahoo_hk.py + fetch_nhl.py;
                                    data/nhl/{skaters,goalies}.csv history committed (public NHL data)
+                                   (season totals from api-web club-stats; hits/blocks/faceoffs/PPP/SHA counted from play-by-play,
+                                   running counts in pipeline/cache/nhl_events_<season>.json; api.nhle.com/stats/rest refuses queries since 2026-12-21)
   cache/<sport>.fdk                encrypted caches (daily team totals, weekly scores/pairs)
 scripts/encrypt.py         bundles every sport's JSON into web/public/data/desk.fdk
 .github/workflows/update.yml   ~9:00 and ~17:30 ET + on demand; one step per sport; then deploy.yml
@@ -27,6 +29,7 @@ scripts/encrypt.py         bundles every sport's JSON into web/public/data/desk.
 - **The repo is public.** Never commit league data unencrypted: rosters, team names and recommendations all go through `crypt.py`. Actions logs are public, so runners log only counts and timings. Runners send model subprocess output to /dev/null because tracebacks can name players.
 - **Passphrase:** `$FD_PASSPHRASE` in CI, or the macOS Keychain item `fantasy-desk` locally. Never print it.
 - **Secrets:** YAHOO_COOKIES (from `uv run --group local yahoo_session.py`, which reads Brave), FD_PASSPHRASE, and FD_REFRESH_TOKEN (fine-grained, Actions read/write on this repo only; it is put in the encrypted bundle for the page's Refresh button).
+- **Player matching (basketball):** pass Yahoo player ids between scripts, never names. Yahoo shortens long names on some pages ("S. Gilgeous-Alexander").
 - **Bot commits land on main** (data and caches), so `git pull --rebase` before pushing. A local runner run also rewrites `pipeline/cache/*.fdk`. Either commit that or `git checkout` it before pulling.
 - **Yahoo pacing:** about 2.5 s between requests; Yahoo returns 999 after about 180 fast ones.
   - Basketball runs use about 45 requests and hockey about 45.

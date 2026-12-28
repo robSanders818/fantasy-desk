@@ -54,14 +54,7 @@ def week_bounds(w: int) -> tuple[date, date]:
 
 def refresh_nhl() -> None:
     """Current-season NHL stats, the schedule, and goalie starts (history CSVs are committed)."""
-    out = HK / "data" / "nhl"
-    for name, fn in (("skaters", F.skaters), ("goalies", F.goalies)):
-        path = out / f"{name}.csv"
-        old = pd.read_csv(path)
-        pd.concat([old[old.season != CUR], fn(CUR)]).to_csv(path, index=False)
-    F.schedule(CUR).to_csv(out / "schedule.csv", index=False)
-    go = pd.read_csv(out / "goalies.csv")
-    F.goalie_games(CUR, go[go.season == CUR].playerId.unique()).to_csv(out / "goalie_games.csv", index=False)
+    F.refresh(CUR)
 
 
 def write_psv(path: Path, rows: list[dict], cols: list[str]) -> None:
