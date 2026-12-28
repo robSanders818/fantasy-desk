@@ -30,6 +30,7 @@ scripts/encrypt.py         bundles every sport's JSON into web/public/data/desk.
 - **Passphrase:** `$FD_PASSPHRASE` in CI, or the macOS Keychain item `fantasy-desk` locally. Never print it.
 - **Secrets:** YAHOO_COOKIES (from `uv run --group local yahoo_session.py`, which reads Brave), FD_PASSPHRASE, and FD_REFRESH_TOKEN (fine-grained, Actions read/write on this repo only; it is put in the encrypted bundle for the page's Refresh button).
 - **Player matching (basketball):** pass Yahoo player ids between scripts, never names. Yahoo shortens long names on some pages ("S. Gilgeous-Alexander").
+- **Drops (basketball planner):** a move must beat the dropped player's `hold_cost`: rest-of-season edge over the best free agent x weeks left, plus keeper/trade value (`KEEPER_VALUE`, a judgement call, x keeper probability from preseason rank). No never-drop list: the user wants value weighed, not players blocked.
 - **Bot commits land on main** (data and caches), so `git pull --rebase` before pushing. A local runner run also rewrites `pipeline/cache/*.fdk`. Either commit that or `git checkout` it before pulling.
 - **Yahoo pacing:** about 2.5 s between requests; Yahoo returns 999 after about 180 fast ones.
   - Basketball runs use about 45 requests and hockey about 45.

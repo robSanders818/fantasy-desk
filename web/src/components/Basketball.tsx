@@ -649,7 +649,8 @@ function Roster({ d }: { d: CategoryLeague }) {
   return (
     <>
       <div className="px-1 pb-2 pt-1 text-xs text-muted">
-        Value = how much your average weekly win % falls if he's replaced by a waiver-level player.
+        Value = how much your average weekly win % falls if he's replaced by a waiver-level player. Cost to drop = what you'd give up beyond
+        this week: his rest-of-season edge over the best free agent, plus his keeper and trade value. A move has to beat it.
       </div>
       <Card className="divide-y divide-line">
         {rows.map((r) => (
@@ -663,6 +664,11 @@ function Roster({ d }: { d: CategoryLeague }) {
               <div className="mt-1 h-1 w-full overflow-hidden rounded-full bg-line">
                 <div className="h-full rounded-full bg-accent" style={{ width: `${(Math.max(r.ros_value, 0) / max) * 100}%` }} />
               </div>
+              {r.hold_cost != null && r.hold_cost > 0 && (
+                <div className="mt-1 text-[11px] tabular-nums text-muted">
+                  Cost to drop {r.hold_cost.toFixed(0)} · {Math.round((r.keep_prob ?? 0) * 100)}% keeper
+                </div>
+              )}
             </div>
             <div className="w-14 shrink-0 text-right">
               <div className="text-sm font-semibold tabular-nums">{r.ros_value.toFixed(1)}</div>

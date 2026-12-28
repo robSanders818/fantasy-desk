@@ -42,6 +42,8 @@ export interface RosterPlayer extends Player {
   ros_value: number; // avg weekly win% lost if dropped (points)
   week_starts: number;
   droppable: boolean;
+  hold_cost?: number; // what dropping him gives up beyond this week, in points of one week's win%
+  keep_prob?: number; // chance this league would keep him (from Yahoo's preseason rank)
 }
 
 export interface RankRow {

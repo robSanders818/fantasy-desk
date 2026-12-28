@@ -254,7 +254,36 @@ def ros(ids):
 healthy = [p for p in mine if status.get(p, "") not in OUT and df.at[p, "name"] not in args.protect]
 base_ros = ros(mine)
 ros_loss = {p: base_ros - ros([q for q in mine if q != p]) for p in healthy}
-pool = sorted(ros_loss, key=ros_loss.get)[: args.drop_pool]
+
+# ---------- what dropping a player costs beyond this week ----------
+# In this week's P(win) units, so it is charged directly against a move's gain:
+#   season: win% lost per week vs filling his spot with the best free agent, times the weeks left;
+#   keeper/trade value: KEEPER_VALUE x P(this league would keep him). The curve is a logistic fit of the
+#   league's 130 October keepers on Yahoo's preseason rank (cross-validated AUC 0.94; age added nothing).
+#   KEEPER_VALUE is a judgement call: a sure keeper is worth 10 points of one week's P(win).
+SEASON_END = "2027-04-04"
+KEEPER_VALUE = 0.10
+weeks_left = max((pd.Timestamp(SEASON_END) - pd.Timestamp(args.end)).days / 7, 0)
+_rank = pd.concat([pd.read_csv(f"data/league/{f}.csv", usecols=["player_id", "preseason_rank"])
+                   for f in ("rosters", "free_agents")]).dropna().drop_duplicates("player_id")
+pre_rank = dict(zip(_rank.player_id.astype(int), _rank.preseason_rank))
+
+
+def keep_prob(p):
+    k = pre_rank.get(p)
+    return 0.0 if k is None else float(1 / (1 + np.exp(-(21.2 - 4.42 * np.log(k)))))
+
+
+hold_cost = {}
+if healthy:
+    weakest = min(ros_loss, key=ros_loss.get)
+    fa_ok = [p for p in fa_ids if status.get(p, "") not in OUT and p not in mine]
+    fa_best = sorted(fa_ok, key=lambda p: -ros([q for q in mine if q != weakest] + [p]))[:15]
+    for x in healthy:
+        rest = [q for q in mine if q != x]
+        filled = max((ros(rest + [p]) for p in fa_best), default=base_ros - ros_loss[x])
+        hold_cost[x] = weeks_left * max(base_ros - filled, 0.0) + KEEPER_VALUE * keep_prob(x)
+pool = sorted(hold_cost, key=hold_cost.get)[: args.drop_pool]
 
 il_names = set(args.il)
 il_slot = set(s[(s.team_id == args.me) & (s.slot == "IL")].player_id) - set(out_days)  # day-to-day guys come back
@@ -271,8 +300,8 @@ first = days.index(args.first_add) if args.first_add in days else 0
 print(f"{e.teams[args.me]} vs {e.teams[args.opp]}, {args.start}..{args.end}; adds play from {days[first]}")
 print(f"current roster: expected cats {b_n:.2f}, P(win) {b_p*100:.1f}%, starts {sum(base_st.values()):.1f}; open roster spots {free_spots}\n")
 print("Rest-of-season value (drop = your avg weekly win% vs the field falls by):")
-for p in sorted(ros_loss, key=ros_loss.get):
-    print(f"  {name(p):<24}{ros_loss[p]*100:+6.2f} pts  week-2 starts {base_st.get(p, 0):.1f}" + ("   <- drop pool" if p in pool else ""))
+for p in sorted(hold_cost, key=hold_cost.get):
+    print(f"  {name(p):<24}{ros_loss[p]*100:+6.2f} pts  cost to drop {hold_cost[p]*100:5.1f}  kept {keep_prob(p)*100:3.0f}%  week starts {base_st.get(p, 0):.1f}" + ("   <- drop pool" if p in pool else ""))
 
 
 EMPTY = -1   # pseudo-player: an open roster spot (no drop needed)
@@ -314,7 +343,7 @@ def best_move(plan, droppable, taken, cands=None):
                     continue
                 if x != EMPTY and not all(x in plan[i] for i in range(d, D)):
                     continue
-                n = objective(week(apply(plan, p, x, d))[0])
+                n = objective(week(apply(plan, p, x, d))[0]) - hold_cost.get(x, 0.0)
                 if best is None or n > best[0]:
                     best = (n, d, x)
         if best:
@@ -478,7 +507,8 @@ if args.json:
     final = outcome(plan)
     roster_rows = [{**info(p), "slot": str(s.loc[s.player_id == p, "slot"].iloc[0]) if (s.player_id == p).any() else "",
                     "ros_value": round(ros_loss.get(p, 0.0) * 100, 2), "week_starts": round(float(base_st.get(p, 0)), 1),
-                    "droppable": p in pool}
+                    "droppable": p in pool,
+                    "hold_cost": round(hold_cost.get(p, 0.0) * 100, 1), "keep_prob": round(keep_prob(p), 2)}
                    for p in mine]
     out = {
         "league": "basketball", "generated_at": datetime.datetime.now().isoformat(timespec="minutes"),
