@@ -26,6 +26,7 @@ BASE = f"https://hockey.fantasysports.yahoo.com/hockey/{LEAGUE}"
 UA = ("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 "
       "(KHTML, like Gecko) Chrome/141.0.0.0 Safari/537.36")
 PAUSE = 2.5
+LIMIT_PAUSE, LIMIT_WAITS = 300, 3   # on a 999: wait this many seconds and ask again, up to this many times a run
 STATUS = re.compile(r"^(IR|IR\+|IR-LT|IR-NR|O|DTD|NA|SUSP)$")
 TEAM_POS = re.compile(r"^[A-Za-z]{2,4} - [A-Z,]+$")
 PLAYER_HREF = re.compile(r"/nhl/players/(\d+)$")
@@ -79,6 +80,7 @@ class Yahoo:
     cookies: dict
     s: requests.Session = field(init=False)
     requests_made: int = 0
+    limit_waits: int = 0
 
     def __post_init__(self):
         self.s = requests.Session()
@@ -109,12 +111,18 @@ class Yahoo:
             time.sleep(PAUSE)
         # Since ~2026-11-08 the first request of a session sets the Fantasy session (SPT/SPTB) mid-redirect
         # but still ends on login.yahoo.com/manage_account; asking again with those cookies works.
-        for login_try in range(2):
-            r = self._fetch(path)
-            if "login.yahoo.com" not in r.url:
+        while True:
+            for login_try in range(2):
+                r = self._fetch(path)
+                if "login.yahoo.com" not in r.url:
+                    break
+            if r.status_code != 999:
                 break
-        if r.status_code == 999:
-            raise RuntimeError("Yahoo rate limit (999)")
+            if self.limit_waits >= LIMIT_WAITS:
+                raise RuntimeError("Yahoo rate limit (999)")
+            self.limit_waits += 1
+            print(f"Yahoo rate limit (999): waiting {LIMIT_PAUSE}s ({self.limit_waits}/{LIMIT_WAITS})", flush=True)
+            time.sleep(LIMIT_PAUSE)
         if "login.yahoo.com" in r.url:
             raise SessionExpired()
         r.raise_for_status()
