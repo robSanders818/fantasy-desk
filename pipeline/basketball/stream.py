@@ -20,7 +20,7 @@ import numpy as np
 import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from season import setup, set_priority, num
+from season import availability, setup, set_priority, num
 from draft_engine import COUNT
 from lineups import ESPN_TO_YAHOO, SLOTS, SLOT_ORDER, eligible
 from model import CATS, MY_TEAM
@@ -51,7 +51,7 @@ ap.add_argument("--samples", type=int, default=3000)
 args = ap.parse_args()
 S = args.samples
 
-e, s = setup(args.stats, recency=args.recency)
+e, s = setup(args.stats, recency=args.recency, as_of=args.start)
 df, sim = e.df, e.sim
 OUT = {"O", "IL", "INJ", "OFS", "SUSP", "NA"}
 
@@ -151,9 +151,7 @@ for r in fa.itertuples():
     df.at[pid, "name"] = r.name
     e.pg.loc[pid] = rate.to_numpy()
     sim.elig[pid] = eligible(pos)
-    # Availability: prior durability, nudged by this season's share of team games.
-    cur_share = gp / max(team_g.get(nba, 1), 1)
-    sim.p_active[pid] = min(1.0, 0.7 * p_prior + 0.3 * cur_share)
+    sim.p_active[pid] = availability(p_prior, gp, team_g.get(nba, 0))
     avail = r.avail
     df.at[pid, "fa_from"] = waiver_until(avail)
     fa_ids.append(pid)

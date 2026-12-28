@@ -5,6 +5,7 @@ Blend weight on a player's 2026-27 averages, by games played (GP):
     recency r (default): w = r*GP / (r*GP + (82 - GP)) -- the preseason projection stands in for
         the games not yet played, played games count r times (recency bias). 3 GP, r=2 -> 7%.
     k (if given):        w = GP / (GP + k)             -- preseason counts as k games.
+as_of: count games played before this date (default today) when updating availability.
 e.pg holds the updated per-game rates; s is the scraped roster table (team_id, player_id, slot, status...).
 """
 import sys
@@ -33,12 +34,29 @@ PRIORS = {
 }
 
 
+# Share of games a player suits up for: preseason durability counts as this many team games, then his
+# actual games this season take over. Backtest (games through Nov 19 predicting Nov 20 - Dec 27, 177
+# rostered players): preseason alone missed by 0.21 on average, this blend by 0.18. 10-30 score alike.
+AVAIL_K = 15
+
+
+def team_games_before(day):
+    """Games each team has played before a date (YYYY-MM-DD)."""
+    sched = pd.read_csv("data/league/nba_schedule_2026.csv")
+    sched = sched[sched.date < day]
+    return pd.concat([sched.home, sched.away]).replace(ESPN_TO_YAHOO).value_counts()
+
+
+def availability(p_prior, gp, team_games):
+    return (AVAIL_K * p_prior + min(gp, team_games)) / (AVAIL_K + team_games)
+
+
 def make_engine(prior="ly"):
     draft_engine.WEIGHTS = PRIORS[prior]
     return Engine()
 
 
-def setup(stats, k=None, actual_only=False, through="2026-10-25", e=None, recency=2.0, prior="ly"):
+def setup(stats, k=None, actual_only=False, through="2026-10-25", e=None, recency=2.0, prior="ly", as_of=None):
     e = e or make_engine(prior)
     df, sim = e.df, e.sim
     # ---------- current rosters + 2026-27 stats ----------
@@ -78,6 +96,10 @@ def setup(stats, k=None, actual_only=False, through="2026-10-25", e=None, recenc
 
     prior = e.pg.copy()
     gp = act["GP"].reindex(prior.index).fillna(0.0)
+    tg_now = team_games_before(as_of or pd.Timestamp.now(tz="America/New_York").strftime("%Y-%m-%d"))
+    for pid in s.player_id:
+        sim.p_active[pid] = availability(sim.p_active[pid], gp[pid], tg_now.get(df.at[pid, "nba_team"], 0))
+    sim._cache.clear()
     a = act[COUNT].reindex(prior.index).fillna(0.0)
     if k is not None:
         w = (gp / (gp + k)).to_numpy()[:, None]
