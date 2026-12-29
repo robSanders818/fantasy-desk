@@ -43,6 +43,8 @@ export interface RosterPlayer extends Player {
   week_starts: number;
   droppable: boolean;
   hold_cost?: number; // what dropping him gives up beyond this week, in points of one week's win%
+  playoff_value?: number; // win% he adds in a playoff week, with his usual missed games (points)
+  playoff_healthy?: number; // the same if he is healthy
   keep_prob?: number; // chance this league would keep him (from Yahoo's preseason rank)
 }
 
@@ -55,6 +57,7 @@ export interface RankRow {
   proj_week: number;
   p_cat: CatMap;
   vs: Record<string, number>; // P(win a week) vs each other team, by team_id
+  odds?: { playoffs: number; bye: number; title: number };
 }
 
 export interface LineupPlayer extends Player {

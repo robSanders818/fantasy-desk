@@ -650,7 +650,8 @@ function Roster({ d }: { d: CategoryLeague }) {
     <>
       <div className="px-1 pb-2 pt-1 text-xs text-muted">
         Value = how much your average weekly win % falls if he's replaced by a waiver-level player. Cost to drop = what you'd give up beyond
-        this week: his rest-of-season edge over the best free agent, plus his keeper and trade value. A move has to beat it.
+        this week: his rest-of-season edge over the best free agent (playoff weeks count 5x), plus his keeper and trade value. A move has to beat it.
+        Playoff week = the win % he adds once the playoffs start, with his usual missed games and if healthy.
       </div>
       <Card className="divide-y divide-line">
         {rows.map((r) => (
@@ -667,6 +668,14 @@ function Roster({ d }: { d: CategoryLeague }) {
               {r.hold_cost != null && r.hold_cost > 0 && (
                 <div className="mt-1 text-[11px] tabular-nums text-muted">
                   Cost to drop {r.hold_cost.toFixed(0)} · {Math.round((r.keep_prob ?? 0) * 100)}% keeper
+                </div>
+              )}
+              {r.playoff_value != null && (
+                <div className="mt-0.5 text-[11px] tabular-nums text-muted">
+                  Playoff week +{r.playoff_value.toFixed(1)}
+                  {r.playoff_healthy != null && r.playoff_healthy >= r.playoff_value + 1 && (
+                    <span className="font-semibold text-up"> · +{r.playoff_healthy.toFixed(1)} if healthy</span>
+                  )}
                 </div>
               )}
             </div>
@@ -711,7 +720,8 @@ function Power({ d }: { d: CategoryLeague }) {
   return (
     <>
       <div className="px-1 pb-2 pt-1 text-xs text-muted">
-        Projected chance to win a typical week against the rest of the league, from current rosters and injuries.
+        Projected chance to win a typical week against the rest of the league, using each team's best lineup of players healthy now.
+        Title odds also count players due back later.
       </div>
       <Card className="divide-y divide-line">
         {rows.map((r) => (
@@ -737,6 +747,7 @@ function RankItem({ r, d, mine, open, toggle }: { r: RankRow; d: CategoryLeague;
           <div className="mt-0.5 text-xs text-muted">
             {r.record}
             {r.standing ? ` · ${ordinal(r.standing)} in standings` : ""}
+            {r.odds ? ` · ${pct(r.odds.title)} title` : ""}
           </div>
           <div className="mt-1.5">
             <ProbBar p={r.proj_week} />
@@ -746,6 +757,16 @@ function RankItem({ r, d, mine, open, toggle }: { r: RankRow; d: CategoryLeague;
       </button>
       {open && (
         <div className="px-4 pb-3">
+          {r.odds && (
+            <div className="mb-3 grid grid-cols-3 gap-2 text-center">
+              {([["Playoffs", r.odds.playoffs], ["Top-2 bye", r.odds.bye], ["Title", r.odds.title]] as const).map(([k, v]) => (
+                <div key={k} className="rounded-lg bg-line/40 py-1.5">
+                  <div className="text-sm font-bold tabular-nums">{v > 0.995 ? ">99%" : v > 0 && v < 0.005 ? "<1%" : pct(v)}</div>
+                  <div className="text-[11px] text-muted">{k}</div>
+                </div>
+              ))}
+            </div>
+          )}
           <div className="grid grid-cols-3 gap-x-4 gap-y-2 text-xs">
             {d.cats.map((c) => (
               <div key={c} className="flex items-center justify-between gap-2">

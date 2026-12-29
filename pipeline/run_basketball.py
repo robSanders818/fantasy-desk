@@ -13,9 +13,12 @@ import os
 import subprocess
 import sys
 import time
+import unicodedata
 from datetime import date, datetime, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
+
+import requests
 
 ROOT = Path(__file__).resolve().parent
 BB = ROOT / "basketball"
@@ -24,6 +27,7 @@ sys.path.insert(0, str(BB))
 sys.path.insert(0, str(ROOT))
 import cache as C  # noqa: E402
 import records as R  # noqa: E402
+import title as T  # noqa: E402
 import yahoo as Y  # noqa: E402
 
 SEASON_YEAR = 2026
@@ -36,6 +40,23 @@ SHORT_OUT = {"O"}                           # Yahoo "Out": treat as out today on
 
 def log(msg: str) -> None:
     print(f"[{time.strftime('%H:%M:%S')}] {msg}", flush=True)
+
+
+def norm(name: str) -> str:
+    s = unicodedata.normalize("NFKD", name).encode("ascii", "ignore").decode().lower()
+    return re.sub(r"[^a-z]", "", re.sub(r"\b(jr|sr|ii|iii|iv)\b\.?", "", s))
+
+
+def espn_returns(rosters: list[dict]) -> dict[int, str]:
+    """{player_id: expected return date} for rostered players ESPN lists out. Best effort: {} if ESPN is down."""
+    try:
+        d = requests.get("https://site.api.espn.com/apis/site/v2/sports/basketball/nba/injuries", timeout=30).json()
+        when = {norm(i["athlete"]["displayName"]): i.get("details", {}).get("returnDate")
+                for t in d["injuries"] for i in t["injuries"] if i.get("status") == "Out"}
+    except Exception as ex:
+        log(f"ESPN injuries unavailable ({type(ex).__name__}); using Yahoo statuses only")
+        return {}
+    return {r["player_id"]: when[norm(r["name"])] for r in rosters if when.get(norm(r["name"]))}
 
 
 def write_psv(path: Path, rows: list[dict], cols: list[str]) -> None:
@@ -117,6 +138,13 @@ def main() -> None:
         for w in range(1, week_no):
             if str(w) not in store["pairs"]:
                 store["pairs"][str(w)] = Y.matchup_pairs(y, w)
+        # Matchups still to come, for the title odds (one request a week, then cached).
+        ahead = store.setdefault("future_pairs", {})
+        for w in range(week_no + 1, T.LAST_REGULAR_WEEK + 1):
+            if str(w) not in ahead:
+                p = Y.matchup_pairs(y, w)
+                if sorted(t for q in p for t in q) == teams:
+                    ahead[str(w)] = p
         missing = sum(1 for x in need if x not in gaps + yesterday_only)
         log(f"day totals: fetched {len(set(gaps + yesterday_only))} past day(s) + today; {missing} day(s) still missing")
 
@@ -189,7 +217,13 @@ def main() -> None:
 
     t2 = time.time()
     rank_path = OUT / "rankings.json"
-    r = subprocess.run([sys.executable, str(BB / "rankings.py"), str(stats_path), str(standings_path), str(rank_path)],
+    rank_path.unlink(missing_ok=True)
+    ctx_path = season_dir / "context.json"
+    ctx_path.write_text(json.dumps({
+        "today": today.isoformat(), "week": week_no, "me": Y.ME, "returns": espn_returns(rosters),
+        "my_week_p": json.loads(json_path.read_text())["current"]["p_win"],
+        "pairs": {**{w: p for w, p in store["future_pairs"].items() if int(w) > week_no}, str(week_no): pairs_now}}))
+    r = subprocess.run([sys.executable, str(BB / "rankings.py"), str(stats_path), str(standings_path), str(rank_path), str(ctx_path)],
                        cwd=BB, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
     if r.returncode != 0:
         log(f"rankings failed: {(r.stderr.strip().splitlines() or ['?'])[-1].split(':')[0]}")
@@ -206,7 +240,12 @@ def main() -> None:
     d["this_week_vs"] = R.this_week(week_tot, Y.ME, opp, names)
     d["season"] = R.season(live_days, store["pairs"], today, names, weeks)
     d["history"] = R.history(store["days"], store["pairs"], today, names, Y.ME, weeks)
-    d["rankings"] = json.loads(rank_path.read_text()) if rank_path.exists() and r.returncode == 0 else []
+    ranked = json.loads(rank_path.read_text()) if rank_path.exists() and r.returncode == 0 else {"rows": [], "playoff_values": {}}
+    d["rankings"] = ranked["rows"]
+    for p in d["roster"]:
+        v = ranked["playoff_values"].get(str(p["id"]))
+        if v:
+            p["playoff_value"], p["playoff_healthy"] = v
     d["my_team_id"] = Y.ME
     lu = d.get("lineup_today")
     if lu:

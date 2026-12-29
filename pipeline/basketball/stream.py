@@ -24,6 +24,7 @@ from season import availability, setup, set_priority, num
 from draft_engine import COUNT
 from lineups import ESPN_TO_YAHOO, SLOTS, SLOT_ORDER, eligible
 from model import CATS, MY_TEAM
+from title import PLAYOFF_START, SEASON_END
 
 ap = argparse.ArgumentParser()
 ap.add_argument("--opp", type=int, required=True)
@@ -257,13 +258,17 @@ ros_loss = {p: base_ros - ros([q for q in mine if q != p]) for p in healthy}
 
 # ---------- what dropping a player costs beyond this week ----------
 # In this week's P(win) units, so it is charged directly against a move's gain:
-#   season: win% lost per week vs filling his spot with the best free agent, times the weeks left;
+#   season: win% lost per week vs filling his spot with the best free agent, times the weeks left
+#   (playoff weeks count PLAYOFF_WEIGHT times);
 #   keeper/trade value: KEEPER_VALUE x P(this league would keep him). The curve is a logistic fit of the
 #   league's 130 October keepers on Yahoo's preseason rank (cross-validated AUC 0.94; age added nothing).
 #   KEEPER_VALUE is a judgement call: a sure keeper is worth 10 points of one week's P(win).
-SEASON_END = "2027-04-04"
+#   PLAYOFF_WEIGHT: a playoff week counts as this many regular-season weeks. Also a judgement call: for title
+#   odds alone it is nearer 15 (Dec 2026 simulation), but regular weeks count too and these edges are noisy.
 KEEPER_VALUE = 0.10
-weeks_left = max((pd.Timestamp(SEASON_END) - pd.Timestamp(args.end)).days / 7, 0)
+PLAYOFF_WEIGHT = 5
+_end, _po = pd.Timestamp(args.end), pd.Timestamp(PLAYOFF_START) - pd.Timedelta(days=1)
+weeks_left = max((_po - _end).days / 7, 0) + PLAYOFF_WEIGHT * max((pd.Timestamp(SEASON_END) - max(_end, _po)).days / 7, 0)
 _rank = pd.concat([pd.read_csv(f"data/league/{f}.csv", usecols=["player_id", "preseason_rank"])
                    for f in ("rosters", "free_agents")]).dropna().drop_duplicates("player_id")
 pre_rank = dict(zip(_rank.player_id.astype(int), _rank.preseason_rank))
